@@ -1,0 +1,8 @@
+PROJECT.md
+.local/
+dist/
+__pycache__/
+*.pyc
+.DS_Store
+.env
+*.log
