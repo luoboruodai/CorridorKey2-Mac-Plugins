@@ -80,16 +80,18 @@ class Shot:
     hint: str
     strength: float
     window: int
+    allow_compressed_memory: bool = False
 
     @classmethod
-    def new(cls, cache, first, last, colour, hint, strength, window):
+    def new(cls, cache, first, last, colour, hint, strength, window, allow_compressed_memory=False):
         count = last - first + 1
         if not 1 <= count <= 100_000_000:
             raise ValueError("Choose a nonempty range that fits an eight-digit sequence.")
         if colour not in COLOURS or hint not in ("none", "first", "every") or not 0 <= strength <= 1:
             raise ValueError("Invalid model colour, hint mode or hint strength.")
-        if not 0 <= window <= count:
-            raise ValueError(f"Window must be 0 (automatic) or 1–{count}.")
+        if window < 0:
+            raise ValueError("Window must be 0 (automatic) or a positive frame count.")
+        window = min(window, count) if window else 0
         root = local_path(cache, "cache folder").resolve()
         if any(c in str(root) for c in "[]%#$*?\\\r\n"):
             raise ValueError("Choose a cache path without expression, sequence or wildcard characters ([]%#$*?\\).")
@@ -97,7 +99,7 @@ class Shot:
         directory = Path(tempfile.mkdtemp(prefix="CorridorKey-shot-", dir=root))
         for sub in ("plate", "hint", "result"):
             (directory / sub).mkdir()
-        return cls(directory, first, count, colour, hint, strength, window)
+        return cls(directory, first, count, colour, hint, strength, window, bool(allow_compressed_memory))
 
     def launch(self, runtime, gui):
         check_sequence(self.directory / "plate", self.count)
@@ -111,6 +113,7 @@ class Shot:
         spec = {"model_dir": str(runtime.model), "frames_dir": str(self.directory / "plate"),
                 "work_dir": str(work), "output_dir": str(out), "output_names": [PATTERN % i for i in range(self.count)],
                 "input_linear": COLOURS[self.colour] is None, "hint": hint, "window": self.window or "auto",
+                "skip_memory_check": self.allow_compressed_memory,
                 "precision": "auto", "private": True, "title": f"CorridorKey | {self.first}–{self.first+self.count-1}"}
         job = self.directory / "job.json"
         with job.open("x", encoding="utf-8") as f:

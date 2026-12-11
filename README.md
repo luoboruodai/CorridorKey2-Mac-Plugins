@@ -65,17 +65,17 @@ NUKE_SDK=/path/to/Nuke17.1v2.app native/nuke/build.sh
 
 Keep `dist/nuke/CorridorKey2.dylib`, `menu.py` and the shot-workflow files together. Add that directory to `NUKE_PATH` without replacing existing entries, then restart Nuke (a matching Nuke 17.1 installation and licence are required). The native node is under **Keyer → CorridorKey2**; the temporal shot entry and its installation/configuration are documented in [native/nuke/README.md](native/nuke/README.md).
 
-The supplied Python/worker is intended for the same CVT Python environment as the AE effect. Nuke's shot adapter invokes CVT's temporal worker as a separate local process; Nuke's own Python is not required to host PyTorch. **On 24 GB Macs, stop `start-worker.command` before pressing Run shot** so the persistent single-frame worker and the temporal worker do not hold two copies of the model in memory at once.
+The supplied Python/worker is intended for the same CVT Python environment as the AE effect. Nuke's shot adapter invokes CVT's temporal worker as a separate local process; Nuke's own Python is not required to host PyTorch. On 24 GB Macs, avoid holding two copies of the model at once for large shots, and see [native/nuke/README.md](native/nuke/README.md) if CVT's `vm_stat` memory guard triggers while other apps hold compressed RAM.
 
 ## Verification status
 
 Checked on an Apple M5 Pro (24 GB unified memory) with Python 3.12.14 / PyTorch 2.15.0 (bf16):
 
 - Model setup and worker: official CorridorKey 2 weights and all 34 files listed by CVT passed SHA-256 verification. Real-model inference through the local HTTP worker succeeded on a 960×540 green-screen photo (~17 s cold; ~3.4–3.9 s per warm frame from Nuke).
-- Nuke 17.1v2 native node: loaded in a licensed Nuke 17.1v2 session and rendered a 32-bit float EXR whose alpha matched direct worker output (mean 0.18699 vs 0.1870). Independent synthetic-pixel checks cover full-frame requests, nonzero bounds, vertical orientation, source alpha and premultiplication.
+- Nuke 17.1v2 native and Temporal Shot nodes: verified in a licensed Nuke 17.1v2 session with real weights. The native node rendered a 32-bit float EXR matching direct worker output (mean 0.18699 vs 0.1870). The Temporal Shot workflow (2 frames, `temporal_window=2`, Viewer `color_picking` role) produced float32 premultiplied EXRs matching the native frame's alpha (MAE 0.000131, correlation 0.999998), exported Read + Switch output matched the Group bit-for-bit, and earlier cache generations were preserved. Independent synthetic-pixel checks cover full-frame requests, nonzero bounds, vertical orientation, source alpha and premultiplication.
 - After Effects 26.5: after copying the bundle and restarting AE, `app.effects` reports matchName `io.corridorkey2.ae.keyer`. The binary also passed isolated callback tests for all six combinations of 8/16/32 bpc and linear/encoded sRGB, including offset regions, padded rows, alpha/HDR, cancellation and missing-worker handling; PiPL resource 16000, entry-point exports, bundle architecture and strict signature verification were checked.
 - Shared frame transport: compiled and exercised with asymmetric pixel rows, signed/HDR values, straight alpha, malformed responses, invalid mattes and in-flight cancellation.
-- **Not yet demonstrated:** an actual pixel render inside the After Effects host, and an end-to-end Temporal Shot run in Nuke. Synthetic callback/transport tests are not evidence of model quality, and broader host/GPU validation is still needed. No model weights, footage or paid/trial plug-ins are included in this repository.
+- **Not yet demonstrated:** an actual pixel render inside the After Effects host (an isolated `-noui` launch on the test machine paused on a pre-existing duplicate third-party plugin startup alert). Synthetic callback/transport tests are not evidence of model quality, and broader host/GPU validation is still needed. No model weights, footage or paid/trial plug-ins are included in this repository.
 
 Do not describe a successful compile, licence check or health endpoint as a successful key.
 
