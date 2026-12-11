@@ -19,6 +19,18 @@ AE current-frame rendering is not the same as full-shot temporal inference. Use 
 - After Effects or Nuke 17.1 with the corresponding native SDK/NDK for building. Nuke binaries must match the host's major/minor version (tested with a licensed Nuke 17.1v2) and require a matching Nuke 17.1 licence. After Effects must be restarted after installing the plug-in bundle.
 - Internet and roughly 15 GB free disk for the one-time model/Python setup. Model weights are about 5 GB. A working `uv` executable is required by the setup wrapper.
 
+## One-click installer packages (macOS)
+
+Prebuilt double-click installers can be assembled with:
+
+```sh
+installers/build-packages.sh
+```
+
+This produces `dist/installers/CorridorKey2-AE-macOS-arm64.zip` and `CorridorKey2-Nuke17.1-macOS-arm64.zip` (plus SHA-256 sums). Each zip carries the built plug-in, the shared worker, a trimmed pinned CVT reference and an unmodified arm64 `uv`; no model weights, SDKs or footage are bundled. On an Apple Silicon Mac the user unzips and double-clicks `Install CorridorKey 2 AE.command` or `Install CorridorKey 2 Nuke.command`: it copies the runtime and plug-in into the user's home (no sudo or git required), registers Nuke in `~/.nuke/init.py` with a backup and an idempotent marked block, then offers to download the official model through the preserved CVT setup. `--no-model` skips the download; `Install CorridorKey Model.command` in the installed runtime resumes it later. The installer never starts a persistent worker by itself.
+
+Package assembly, the exact layout and the sandbox test coverage are documented in [installers/README.md](installers/README.md). **There is no Windows installer:** the native binaries and the Apple MPS backend are macOS-only, so a Windows package requires a separate MSVC build and a different inference backend.
+
 ## Prepare the model on this Mac
 
 Clone the pinned CVT reference into the private dependency directory:
