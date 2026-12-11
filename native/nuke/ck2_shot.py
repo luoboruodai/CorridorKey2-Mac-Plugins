@@ -78,7 +78,7 @@ def create():
     trust.setRange(0, 1)
     add(nuke.Enumeration_Knob("model_colour", "plate to model", list(COLOURS)),
         tip="Display roles convert from working space (including ACEScg); CVT clips display values to 0–1. Working linear passes the working RGB values directly, retaining HDR.")
-    add(nuke.Int_Knob("window", "temporal window"), 0, "0 = CVT memory planner. Precision is chosen for this Mac.")
+    add(nuke.Int_Knob("temporal_window", "temporal window"), 0, "0 = CVT memory planner. Precision is chosen for this Mac.")
     g.addKnob(nuke.Enumeration_Knob("output", "output", graph.OUTPUTS))
     _button(g, "run_shot", "Run shot", "run")
     _button(g, "cancel_shot", "Cancel", "cancel")
@@ -196,7 +196,7 @@ def run(group):
                 raise ValueError(f"Connect a hint with {channel} to input 1, or choose no hint.")
         runtime = Runtime.configured()
         shot = Shot.new(group["cache_dir"].value(), int(group["range_first"].value()), int(group["range_last"].value()),
-                        group["model_colour"].value(), hint, group["hint_quality"].value(), int(group["window"].value()))
+                        group["model_colour"].value(), hint, group["hint_quality"].value(), int(group["temporal_window"].value()))
         group["status"].setValue(f"Rendering plate and hints · {shot.directory}")
         _render(group, shot)
         proc = shot.launch(runtime, gui=nuke.GUI)

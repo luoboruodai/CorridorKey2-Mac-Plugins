@@ -9,11 +9,14 @@ fi
 if [[ $(uname -m) != arm64 || $(uname -s) != Darwin ]]; then printf 'Apple Silicon macOS required.\n' >&2; exit 1; fi
 if [[ ! -f "$cvt/setup/ck2_setup.sh" || ! -f "$cvt/setup/weights.sha256" ]]; then printf 'Set CK2_CVT_ROOT to the pinned CVT source checkout (see README).\n' >&2; exit 1; fi
 uv=$(command -v uv) || { printf 'Install uv, then run this setup again.\n' >&2; exit 1; }
-if [[ -d "$base" && ! -f "$base/ck2_setup.json" && -n "$(ls -A "$base")" ]]; then
-    printf 'Existing nonempty folder is not a completed CVT installation. Choose a fresh dedicated folder.\n' >&2; exit 1
-fi
-if [[ -e "$base/CorridorKey2.0" ]] && ! (cd "$base/CorridorKey2.0" && shasum -a 256 -c --quiet "$cvt/setup/corridorkey_files.sha256"); then
+code_matches() {
+    [[ -d "$base/CorridorKey2.0" ]] && (cd "$base/CorridorKey2.0" && shasum -a 256 -c --quiet "$cvt/setup/corridorkey_files.sha256") >/dev/null 2>&1
+}
+if [[ -e "$base/CorridorKey2.0" ]] && ! code_matches; then
     printf 'Existing source differs; leaving it untouched. Choose a fresh model folder.\n' >&2; exit 1
+fi
+if [[ -d "$base" && ! -f "$base/ck2_setup.json" && -n "$(ls -A "$base")" ]] && ! code_matches; then
+    printf 'Existing nonempty folder is not a CVT installation. Choose a fresh dedicated folder.\n' >&2; exit 1
 fi
 stage=$(mktemp -d); trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/setup/bin"

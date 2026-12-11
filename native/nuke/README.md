@@ -3,7 +3,7 @@
 Two entries are registered under **Keyer** when this directory is on `NUKE_PATH` on macOS arm64:
 
 - **CorridorKey2 (Native Frame)** — the compiled SmartFX-like full-frame node. Start `tools/start-worker.command` in the repository first. `Despill` defaults to 0.5. Other channel layers pass through; output RGBA is premultiplied.
-- **CorridorKey2 (Temporal Shot - Mac)** — the Group-based shot workflow. It runs CVT's temporal worker directly and does not need the single-frame HTTP worker.
+- **CorridorKey2 (Temporal Shot - Mac)** — the Group-based shot workflow. It runs CVT's temporal worker directly and does not use the single-frame HTTP worker. **On 24 GB Macs, stop `start-worker.command` before running a shot** so only one copy of the model is loaded in memory.
 
 ## Build
 
@@ -27,11 +27,13 @@ Keep these installed files together:
 - `ck2_shot_graph.py`
 - `CorridorKey-Nuke-LICENSE.txt`
 
-Add the directory to `NUKE_PATH` without replacing existing entries, then restart Nuke. No `.nuke` profile or application bundle is changed by the build.
+Add the directory to `NUKE_PATH` without replacing existing entries, then restart Nuke. No `.nuke` profile or application bundle is changed by the build. `CorridorKey2.dylib` must be built against the same Nuke major/minor version as the host (17.1v2 above) and requires a matching Nuke 17.1 licence.
 
 ## Temporal shot
 
 Complete the CVT model setup described in the root README. The shot process reads the same `CK2_CVT_ROOT`, `CK2_MODEL_DIR` and `CK2_MODEL_PYTHON` variables as the AE worker. From a source-tree build it can discover `.local/cvt-corridorkey2`; an installed standalone `dist/nuke` directory requires `CK2_CVT_ROOT` to be set explicitly before Nuke starts.
+
+**Memory on 24 GB Macs:** stop the single-frame HTTP worker (`start-worker.command`) before pressing **Run shot**. Temporal Shot launches its own CVT Python process; if the persistent single-frame worker stays running, both load the model and CVT's memory guard can abort the job for lack of unified memory. Restart `start-worker.command` afterwards if you want to return to the single-frame node.
 
 1. Connect an opaque, single-view, square-pixel plate to **Plate** (input 0). The first implementation deliberately rejects other view/pixel-aspect layouts instead of silently producing a mismatched sequence.
 2. Choose an absolute **cache folder**. Every run creates a fresh `CorridorKey-shot-*` generation. Existing generations and exported Reads are not deleted or rewired. CVT's own disposable `cvt-work` directory is confined to the new generation.
@@ -49,4 +51,5 @@ There is no automatic overwrite cleanup of the cache root. Retain or remove old 
 
 ## Verification boundary
 
-The NDK node builds and its synthetic-pixel adapter checks full-frame requests, nonzero bounds, row order, source alpha, missing colour channels, premultiplication and cancellation. Shot job tests use the real local process launcher with synthetic EXRs. Actual Nuke discovery/render and real CorridorKey-weight output remain unverified on this development machine because Nuke licence acquisition exits before loading the node and model weights have not been installed. Do not treat those tests as host or model validation.
+- **Native frame node:** verified in a licensed Nuke 17.1v2 session on an M5 Pro (24 GB, bf16) with official CorridorKey 2 weights: rendering a 960×540 green-screen photo produced a 32-bit float EXR whose alpha matched direct worker inference (mean 0.18699 vs 0.1870, ~3.4–3.9 s per warm frame). Synthetic-pixel adapter tests additionally cover nonzero bounds, row order, source alpha, missing colour channels, premultiplication and cancellation.
+- **Temporal Shot node:** not yet run end to end with real weights. The Group and its knobs build in Nuke (`temporal_window` is the internal name for the **temporal window** knob, avoiding Nuke's reserved Group `window` knob), and shot-job tests exercised the real local CVT process launcher with synthetic EXRs. A first real-model attempt on the 24 GB machine stopped at CVT's memory guard while the single-frame worker was still running; a full Temporal Shot with the single-frame worker stopped remains to be verified.

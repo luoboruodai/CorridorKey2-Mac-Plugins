@@ -15,8 +15,8 @@ AE current-frame rendering is not the same as full-shot temporal inference. Use 
 ## Requirements
 
 - Apple Silicon Mac; macOS 14 or newer recommended, matching the CVT reference.
-- CVT recommends **64 GB or more memory** for its temporal workflow. This development machine has 24 GB and has not completed real-model validation, so no smaller-memory support claim is made.
-- After Effects or Nuke 17.1 with the corresponding native SDK/NDK for building. Nuke binaries must match the host's major/minor version.
+- CVT recommends **64 GB or more memory** for its temporal workflow. Single-frame keying with real weights has been verified on a 24 GB M5 Pro (bf16). **On 24 GB Macs, stop the single-frame worker (`start-worker.command`) before running Nuke's Temporal Shot**, so two copies of the model do not exhaust CVT's memory budget.
+- After Effects or Nuke 17.1 with the corresponding native SDK/NDK for building. Nuke binaries must match the host's major/minor version (tested with a licensed Nuke 17.1v2) and require a matching Nuke 17.1 licence. After Effects must be restarted after installing the plug-in bundle.
 - Internet and roughly 15 GB free disk for the one-time model/Python setup. Model weights are about 5 GB. A working `uv` executable is required by the setup wrapper.
 
 ## Prepare the model on this Mac
@@ -35,7 +35,7 @@ Run the interactive setup:
 bash tools/setup-model.command
 ```
 
-The wrapper preserves CVT's licence prompt and SHA-256 verification. It creates `~/CorridorKey/CorridorKey2.0`, installs its private Python environment, downloads official model/foundation weights and asks CVT's worker to load the model on the Apple GPU. It refuses to overwrite an unrelated nonempty directory or mismatched source tree. A completed CVT installation at another absolute path can be supplied as the first argument. To use a different CVT checkout, set `CK2_CVT_ROOT`.
+The wrapper preserves CVT's licence prompt and SHA-256 verification. It creates `~/CorridorKey/CorridorKey2.0`, installs its private Python environment, downloads official model/foundation weights and asks CVT's worker to load the model on the Apple GPU. It refuses to overwrite an unrelated nonempty directory or mismatched source tree. If setup is interrupted after the source download, running the same command again resumes in place once `CorridorKey2.0` matches CVT's source checksums; CVT keeps any partial Python/weight downloads and verifies every file before finishing. An installation folder can be supplied as the first argument. To use a different CVT checkout, set `CK2_CVT_ROOT`.
 
 No commercial CorridorKey trial is downloaded. The setup fetches open-source code and weights from the publishers specified by the CVT installer.
 
@@ -47,7 +47,7 @@ Point `AE_SDK_ROOT` at a licensed After Effects SDK containing `Headers/AE_Effec
 AE_SDK_ROOT=/path/to/ae-sdk native/ae/build.sh
 ```
 
-The result is `dist/ae/CorridorKey 2.plugin`, an ad-hoc-signed arm64 bundle. Copy the complete bundle into the AE `Plug-ins` directory, save your work and restart AE yourself. No installer or host files are modified by the build.
+The result is `dist/ae/CorridorKey 2.plugin`, an ad-hoc-signed arm64 bundle. Copy the complete bundle into the AE `Plug-ins` directory, save your work and **restart After Effects** yourself; AE only discovers newly installed plug-ins at launch. No installer or host files are modified by the build.
 
 Start the local worker in a terminal and leave it running:
 
@@ -63,16 +63,19 @@ The worker binds only `127.0.0.1:9765`. A custom `CK2_MODEL_DIR` (the CVT instal
 NUKE_SDK=/path/to/Nuke17.1v2.app native/nuke/build.sh
 ```
 
-Keep `dist/nuke/CorridorKey2.dylib`, `menu.py` and the shot-workflow files together. Add that directory to `NUKE_PATH` without replacing existing entries, then restart Nuke. The native node is under **Keyer → CorridorKey2**; the temporal shot entry and its installation/configuration are documented in [native/nuke/README.md](native/nuke/README.md).
+Keep `dist/nuke/CorridorKey2.dylib`, `menu.py` and the shot-workflow files together. Add that directory to `NUKE_PATH` without replacing existing entries, then restart Nuke (a matching Nuke 17.1 installation and licence are required). The native node is under **Keyer → CorridorKey2**; the temporal shot entry and its installation/configuration are documented in [native/nuke/README.md](native/nuke/README.md).
 
-The supplied Python/worker is intended for the same CVT Python environment as the AE effect. Nuke's shot adapter invokes it as a separate local process; Nuke's own Python is not required to host PyTorch.
+The supplied Python/worker is intended for the same CVT Python environment as the AE effect. Nuke's shot adapter invokes CVT's temporal worker as a separate local process; Nuke's own Python is not required to host PyTorch. **On 24 GB Macs, stop `start-worker.command` before pressing Run shot** so the persistent single-frame worker and the temporal worker do not hold two copies of the model in memory at once.
 
 ## Verification status
 
-- AE binary: rebuilt and passed isolated callback tests for all six combinations of 8/16/32 bpc and linear/encoded sRGB, including offset regions, padded rows, alpha/HDR, cancellation and missing-worker handling. PiPL resource 16000, entry-point exports, bundle architecture/signature and strict signature verification were checked.
+Checked on an Apple M5 Pro (24 GB unified memory) with Python 3.12.14 / PyTorch 2.15.0 (bf16):
+
+- Model setup and worker: official CorridorKey 2 weights and all 34 files listed by CVT passed SHA-256 verification. Real-model inference through the local HTTP worker succeeded on a 960×540 green-screen photo (~17 s cold; ~3.4–3.9 s per warm frame from Nuke).
+- Nuke 17.1v2 native node: loaded in a licensed Nuke 17.1v2 session and rendered a 32-bit float EXR whose alpha matched direct worker output (mean 0.18699 vs 0.1870). Independent synthetic-pixel checks cover full-frame requests, nonzero bounds, vertical orientation, source alpha and premultiplication.
+- After Effects 26.5: after copying the bundle and restarting AE, `app.effects` reports matchName `io.corridorkey2.ae.keyer`. The binary also passed isolated callback tests for all six combinations of 8/16/32 bpc and linear/encoded sRGB, including offset regions, padded rows, alpha/HDR, cancellation and missing-worker handling; PiPL resource 16000, entry-point exports, bundle architecture and strict signature verification were checked.
 - Shared frame transport: compiled and exercised with asymmetric pixel rows, signed/HDR values, straight alpha, malformed responses, invalid mattes and in-flight cancellation.
-- Nuke native node: built against Nuke 17.1v2 NDK; independent synthetic-pixel checks cover a full-frame request, nonzero bounds, vertical orientation, source alpha and premultiplication. This machine's isolated Nuke launches exited 100 before loading the node while requesting licences.
-- **Not yet demonstrated:** real AE/Nuke host discovery, real CorridorKey-weight inference through these integrations, or an end-to-end keyed shot. Synthetic callback/worker responses are transport tests, not evidence of model quality. No model weights were installed during source development, and no paid or trial plug-in is included.
+- **Not yet demonstrated:** an actual pixel render inside the After Effects host, and an end-to-end Temporal Shot run in Nuke. Synthetic callback/transport tests are not evidence of model quality, and broader host/GPU validation is still needed. No model weights, footage or paid/trial plug-ins are included in this repository.
 
 Do not describe a successful compile, licence check or health endpoint as a successful key.
 
